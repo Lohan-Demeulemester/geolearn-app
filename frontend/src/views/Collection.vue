@@ -477,12 +477,13 @@
 </template>
 
 <script setup>
+import { api } from '../lib/api';
+import { session } from '../lib/session';
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue';
 import { useI18n } from 'vue-i18n';
 import ALL_COUNTRIES from '../data/countries.js';
 
 const { locale } = useI18n();
-const API_URL = 'https://geolearn-backend-bj65.onrender.com';
 
 const isLoggedIn = ref(false);
 const userScores = ref([]);
@@ -1280,18 +1281,11 @@ watch(activeSection, (newVal) => {
 onMounted(async () => {
   renderRelic3DLoop();
 
-  const savedUser = localStorage.getItem('geolearn_user');
-  if (!savedUser) return;
+  if (!session.user) return;
+  isLoggedIn.value = true;
   try {
-    const parsed = JSON.parse(savedUser);
-    const uid = parsed.id || (parsed.user && parsed.user.id);
-    if (!uid) return;
-    isLoggedIn.value = true;
-    const res = await fetch(`${API_URL}/api/scores/${uid}`);
-    if (res.ok) {
-      const data = await res.json();
-      userScores.value = Array.isArray(data) ? data : [];
-    }
+    const data = await api('/api/me/scores');
+    userScores.value = Array.isArray(data) ? data : [];
   } catch (e) {}
 });
 

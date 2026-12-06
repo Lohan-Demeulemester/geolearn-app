@@ -1803,6 +1803,8 @@
 </template>
 
 <script setup>
+import { api } from '../lib/api';
+import { isLoggedIn } from '../lib/session';
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
@@ -1814,7 +1816,6 @@ import { LMap, LTileLayer, LPopup, LCircleMarker, LPolyline } from "@vue-leaflet
 const { t, locale } = useI18n();
 const route = useRoute();
 const router = useRouter();
-const API_URL = 'https://geolearn-backend-bj65.onrender.com';
 
 // =========================================================
 // PARALLAXE DE LA SCÈNE PLEIN ÉCRAN & TILT 3D DES CARTES
@@ -2872,23 +2873,15 @@ const activeModeTitle = computed(() => {
 });
 
 const sauvegarderScore = async (modeName, scoreVal, maxScoreVal) => {
-  const savedUser = localStorage.getItem('geolearn_user');
-  if (!savedUser) return;
+  if (!isLoggedIn()) return;
   try {
-    const parsed = JSON.parse(savedUser);
-    const uid = parsed.id || (parsed.user && parsed.user.id);
-    if (!uid) return;
-    await fetch(`${API_URL}/api/scores`, {
+    await api('/api/scores', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        user_id: uid,
-        mode: modeName,
-        score: scoreVal,
-        max_score: maxScoreVal
-      })
+      body: { mode: modeName, score: Math.round(scoreVal), max_score: Math.round(maxScoreVal) }
     });
-  } catch (e) {}
+  } catch (e) {
+    console.warn('Score non enregistré :', e.message);
+  }
 };
 
 // =========================================================

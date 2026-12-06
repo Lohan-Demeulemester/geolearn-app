@@ -106,11 +106,11 @@
 </template>
 
 <script setup>
+import { api } from '../lib/api';
 import { ref, computed, onMounted } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 const { locale } = useI18n();
-const API_URL = 'https://geolearn-backend-bj65.onrender.com';
 
 const feedbacks = ref([]);
 const isLoading = ref(false);
@@ -125,26 +125,11 @@ const filterTabs = computed(() => [
   { value: 'resolu', label: locale.value === 'fr' ? 'Résolus' : 'Resolved' }
 ]);
 
-const getAdminEmail = () => {
-  const saved = localStorage.getItem('geolearn_user');
-  if (!saved) return '';
-  try {
-    return JSON.parse(saved).email || '';
-  } catch (e) {
-    return '';
-  }
-};
-
 const fetchFeedbacks = async () => {
   isLoading.value = true;
   errorMessage.value = '';
   try {
-    const adminEmail = getAdminEmail();
-    const res = await fetch(`${API_URL}/api/admin/feedbacks?email=${encodeURIComponent(adminEmail)}`);
-    const data = await res.json();
-    if (!res.ok) {
-      throw new Error(data.error || 'Accès refusé');
-    }
+    const data = await api('/api/admin/feedbacks');
     feedbacks.value = data.feedbacks || [];
   } catch (err) {
     errorMessage.value = err.message;
@@ -155,16 +140,9 @@ const fetchFeedbacks = async () => {
 
 const updateStatus = async (id, status) => {
   try {
-    const adminEmail = getAdminEmail();
-    const res = await fetch(`${API_URL}/api/admin/feedbacks/${id}`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: adminEmail, status })
-    });
-    if (res.ok) {
-      const target = feedbacks.value.find(f => f.id === id);
-      if (target) target.status = status;
-    }
+    await api(`/api/admin/feedbacks/${id}`, { method: 'PUT', body: { status } });
+    const target = feedbacks.value.find(f => f.id === id);
+    if (target) target.status = status;
   } catch (e) {
     console.error(e);
   }
@@ -172,13 +150,8 @@ const updateStatus = async (id, status) => {
 
 const deleteFeedback = async (id) => {
   try {
-    const adminEmail = getAdminEmail();
-    const res = await fetch(`${API_URL}/api/admin/feedbacks/${id}?email=${encodeURIComponent(adminEmail)}`, {
-      method: 'DELETE'
-    });
-    if (res.ok) {
-      feedbacks.value = feedbacks.value.filter(f => f.id !== id);
-    }
+    await api(`/api/admin/feedbacks/${id}`, { method: 'DELETE' });
+    feedbacks.value = feedbacks.value.filter(f => f.id !== id);
   } catch (e) {
     console.error(e);
   }

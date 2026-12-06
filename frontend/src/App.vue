@@ -250,6 +250,7 @@
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
 import { useRoute } from 'vue-router';
 import { useI18n } from 'vue-i18n';
+import { session } from './lib/session';
 
 const { t, locale } = useI18n();
 const route = useRoute();
@@ -268,16 +269,8 @@ watch(
   }
 );
 
-const ADMIN_EMAILS = [
-  'lohan.dtr@gmail.com',
-  'lohan.dtr.muscu@gmail.com',
-  'lohan.demeulemester@efrei.net'
-];
-
-const isAdmin = computed(() => {
-  if (!currentUser.value || !currentUser.value.email) return false;
-  return ADMIN_EMAILS.includes(currentUser.value.email.toLowerCase());
-});
+// Le rôle admin est décidé par le serveur ; ici on ne fait qu'afficher le lien.
+const isAdmin = computed(() => Boolean(currentUser.value?.isAdmin));
 
 const displayNavUser = computed(() => {
   if (!currentUser.value) return t('nav.login');
@@ -298,16 +291,7 @@ const userInitials = computed(() => {
 });
 
 const loadUserFromStorage = () => {
-  const saved = localStorage.getItem('geolearn_user');
-  if (saved) {
-    try {
-      currentUser.value = JSON.parse(saved);
-    } catch (e) {
-      currentUser.value = null;
-    }
-  } else {
-    currentUser.value = null;
-  }
+  currentUser.value = session.user;
 };
 
 const toggleLanguage = () => {

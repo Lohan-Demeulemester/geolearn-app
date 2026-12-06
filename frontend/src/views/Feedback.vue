@@ -158,11 +158,12 @@
 </template>
 
 <script setup>
+import { api } from '../lib/api';
+import { session } from '../lib/session';
 import { ref, onMounted } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 const { locale } = useI18n();
-const API_URL = 'https://geolearn-backend-bj65.onrender.com';
 
 const isLoading = ref(false);
 const submitted = ref(false);
@@ -183,38 +184,26 @@ const showToast = (message, type = 'success') => {
 };
 
 onMounted(() => {
-  const savedUser = localStorage.getItem('geolearn_user');
-  if (savedUser) {
-    try {
-      currentUser.value = JSON.parse(savedUser);
-      form.value.username = currentUser.value.name || '';
-      form.value.email = currentUser.value.email || '';
-    } catch (e) {
-      currentUser.value = null;
-    }
+  if (session.user) {
+    currentUser.value = session.user;
+    form.value.username = session.user.username || '';
+    form.value.email = session.user.email || '';
   }
 });
 
 const submitFeedback = async () => {
   isLoading.value = true;
   try {
-    const res = await fetch(`${API_URL}/api/feedbacks`, {
+    await api('/api/feedbacks', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        userId: currentUser.value ? currentUser.value.id : null,
+      body: {
         username: form.value.username.trim(),
         email: form.value.email.trim(),
         type: form.value.type,
         subject: form.value.subject.trim(),
         message: form.value.message.trim()
-      })
+      }
     });
-
-    const data = await res.json();
-    if (!res.ok) {
-      throw new Error(data.error || 'Erreur lors de l\'envoi');
-    }
 
     submitted.value = true;
     showToast(locale.value === 'fr' ? 'Retour envoyé avec succès !' : 'Feedback sent successfully!', 'success');

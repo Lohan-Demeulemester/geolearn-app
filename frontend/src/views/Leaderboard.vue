@@ -657,11 +657,12 @@
 </template>
 
 <script setup>
+import { api } from '../lib/api';
+import { session } from '../lib/session';
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 const { locale } = useI18n();
-const API_URL = 'https://geolearn-backend-bj65.onrender.com';
 
 const loading = ref(true);
 const activeBoardTab = ref('general'); // 'general' | 'records'
@@ -1253,30 +1254,18 @@ const renderPodium3DLoop = () => {
 const loadLeaderboardFromBackend = async () => {
   loading.value = true;
 
-  const savedUser = localStorage.getItem('geolearn_user');
-  if (savedUser) {
-    try {
-      currentUser.value = JSON.parse(savedUser);
-    } catch (e) {}
-  }
+  currentUser.value = session.user;
 
   try {
-    const res = await fetch(`${API_URL}/api/leaderboard`);
-    if (res.ok) {
-      const data = await res.json();
-      generalRowsFromDb.value = Array.isArray(data?.general) ? data.general : [];
-      recordRowsFromDb.value = Array.isArray(data?.records) ? data.records : [];
-    }
+    const data = await api('/api/leaderboard');
+    generalRowsFromDb.value = Array.isArray(data?.general) ? data.general : [];
+    recordRowsFromDb.value = Array.isArray(data?.records) ? data.records : [];
   } catch (e) {}
 
-  const myUid = currentUser.value?.id || currentUser.value?.user?.id;
-  if (myUid) {
+  if (session.user) {
     try {
-      const resMy = await fetch(`${API_URL}/api/scores/${myUid}`);
-      if (resMy.ok) {
-        const mySc = await resMy.json();
-        myDetailedScores.value = Array.isArray(mySc) ? mySc : [];
-      }
+      const mySc = await api('/api/me/scores');
+      myDetailedScores.value = Array.isArray(mySc) ? mySc : [];
     } catch (e) {}
   }
 

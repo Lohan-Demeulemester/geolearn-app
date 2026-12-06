@@ -977,6 +977,8 @@
 </template>
 
 <script setup>
+import { api } from '../lib/api';
+import { isLoggedIn } from '../lib/session';
 import { ref, computed, nextTick, onMounted, onUnmounted } from 'vue';
 import { useRoute } from 'vue-router';
 import { useI18n } from 'vue-i18n';
@@ -987,7 +989,6 @@ import { LMap, LTileLayer, LCircleMarker, LPolyline } from "@vue-leaflet/vue-lea
 
 const { locale } = useI18n();
 const route = useRoute();
-const API_URL = 'https://geolearn-backend-bj65.onrender.com';
 
 // =========================================================
 // SYNTHÉTISEUR AUDIO WEB AUDIO API
@@ -1840,23 +1841,15 @@ const missionRankLabel = computed(() => {
 });
 
 const saveFinalPinDropScore = async () => {
-  const savedUser = localStorage.getItem('geolearn_user');
-  if (!savedUser) return;
+  if (!isLoggedIn()) return;
   try {
-    const parsed = JSON.parse(savedUser);
-    const uid = parsed.id || (parsed.user && parsed.user.id);
-    if (!uid) return;
-    await fetch(`${API_URL}/api/scores`, {
+    await api('/api/scores', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        user_id: uid,
-        mode: 'GeoGuessr',
-        score: totalScore.value,
-        max_score: 25000
-      })
+      body: { mode: 'GeoGuessr', score: Math.round(totalScore.value), max_score: 25000 }
     });
-  } catch (e) {}
+  } catch (e) {
+    console.warn('Score non enregistré :', e.message);
+  }
 };
 
 const nextRound = () => {

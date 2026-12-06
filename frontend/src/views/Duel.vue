@@ -739,6 +739,8 @@
 </template>
 
 <script setup>
+import { api } from '../lib/api';
+import { session, isLoggedIn } from '../lib/session';
 import { ref, computed, nextTick, onMounted, onUnmounted } from 'vue';
 import { useRoute } from 'vue-router';
 import { useI18n } from 'vue-i18n';
@@ -749,7 +751,6 @@ import { LMap, LTileLayer, LCircleMarker, LPolyline } from "@vue-leaflet/vue-lea
 
 const { locale } = useI18n();
 const route = useRoute();
-const API_URL = 'https://geolearn-backend-bj65.onrender.com';
 
 const COUNTRY_ALIASES = {
   usa: 'us', 'etats unis': 'us', 'united states': 'us',
@@ -1056,13 +1057,7 @@ let opponentTimeout = null;
 let countdownTimer = null;
 
 const player1Name = computed(() => {
-  const saved = localStorage.getItem('geolearn_user');
-  if (saved) {
-    try {
-      const u = JSON.parse(saved);
-      return u.name || u.username || u.pseudo || 'Operator 1';
-    } catch (e) {}
-  }
+  if (session.user?.username) return session.user.username;
   return locale.value === 'fr' ? 'Joueur 1' : 'Player 1';
 });
 
@@ -1418,24 +1413,16 @@ const getDuelOptionClass = (id) => {
 
 const finishDuelMatch = async () => {
   arenaState.value = 'finished';
-  const savedUser = localStorage.getItem('geolearn_user');
-  if (!savedUser) return;
+  if (!isLoggedIn()) return;
   try {
-    const parsed = JSON.parse(savedUser);
-    const uid = parsed.id || (parsed.user && parsed.user.id);
-    if (!uid) return;
     const scoreOn15 = Math.min(15, Math.round((p1RoundsWon.value / 10) * 15));
-    await fetch(`${API_URL}/api/scores`, {
+    await api('/api/scores', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        user_id: uid,
-        mode: 'Duel 1v1',
-        score: scoreOn15,
-        max_score: 15
-      })
+      body: { mode: 'Duel 1v1', score: scoreOn15, max_score: 15 }
     });
-  } catch (e) {}
+  } catch (e) {
+    console.warn('Score non enregistré :', e.message);
+  }
 };
 
 const copyGhostRoomLink = async () => {

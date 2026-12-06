@@ -157,13 +157,13 @@
                   type="password"
                   v-model="registerForm.password"
                   placeholder="••••••••"
-                  minlength="6"
-                  maxlength="30"
+                  minlength="8"
+                  maxlength="72"
                   required
                 />
               </div>
               <small class="input-hint">
-                {{ locale === 'fr' ? '6 à 30 caractères, au moins 1 majuscule et 1 chiffre' : '6 to 30 characters, at least 1 uppercase letter and 1 number' }}
+                {{ locale === 'fr' ? '8 caractères minimum, au moins 1 majuscule et 1 chiffre' : 'At least 8 characters, 1 uppercase letter and 1 number' }}
               </small>
             </div>
 
@@ -228,13 +228,41 @@
               <input
                 type="email"
                 v-model="user.email"
+                :disabled="emailChangePending"
                 required
               />
+            </div>
+            <small class="input-hint">
+              {{ locale === 'fr'
+                ? 'Une nouvelle adresse devra être confirmée par un code envoyé dessus.'
+                : 'A new address must be confirmed with a code sent to it.' }}
+            </small>
+          </div>
+
+          <div v-if="emailChangePending" class="form-group">
+            <label>{{ locale === 'fr' ? 'Code reçu sur la nouvelle adresse' : 'Code sent to the new address' }}</label>
+            <div class="input-wrapper">
+              <input
+                type="text"
+                v-model="emailChangeCode"
+                inputmode="numeric"
+                autocomplete="one-time-code"
+                maxlength="6"
+                placeholder="123456"
+              />
+            </div>
+            <div class="profile-actions">
+              <button type="button" class="btn-save" :disabled="isLoading || emailChangeCode.trim().length !== 6" @click="confirmEmailChange">
+                {{ locale === 'fr' ? 'Confirmer l\'adresse' : 'Confirm address' }}
+              </button>
+              <button type="button" class="btn-logout" @click="cancelEmailChange">
+                {{ locale === 'fr' ? 'Annuler' : 'Cancel' }}
+              </button>
             </div>
           </div>
 
           <div class="profile-actions">
-            <button type="submit" class="btn-save">
+            <button type="submit" class="btn-save" :disabled="isLoading || emailChangePending">
               {{ t('common.save') }}
             </button>
             <button type="button" @click="logout" class="btn-logout">
@@ -242,6 +270,42 @@
             </button>
           </div>
         </form>
+
+        <hr class="profile-divider" />
+
+        <section class="danger-zone">
+          <h3>{{ locale === 'fr' ? 'Supprimer mon compte' : 'Delete my account' }}</h3>
+          <p class="input-hint">
+            {{ locale === 'fr'
+              ? 'Ton compte, tes scores et tes retours seront effacés définitivement. Impossible de revenir en arrière.'
+              : 'Your account, scores and feedback will be permanently erased. This cannot be undone.' }}
+          </p>
+          <button v-if="!showDeleteConfirm" type="button" class="btn-logout" @click="showDeleteConfirm = true">
+            {{ locale === 'fr' ? 'Supprimer mon compte' : 'Delete my account' }}
+          </button>
+          <div v-else class="form-group">
+            <label>
+              {{ locale === 'fr' ? 'Pour confirmer, écris ton pseudo :' : 'To confirm, type your username:' }}
+              <strong>{{ user.username }}</strong>
+            </label>
+            <div class="input-wrapper">
+              <input type="text" v-model="deleteConfirmText" autocomplete="off" />
+            </div>
+            <div class="profile-actions">
+              <button
+                type="button"
+                class="btn-logout"
+                :disabled="isLoading || deleteConfirmText.trim() !== user.username"
+                @click="deleteAccount"
+              >
+                {{ locale === 'fr' ? 'Supprimer définitivement' : 'Delete permanently' }}
+              </button>
+              <button type="button" class="btn-save" @click="showDeleteConfirm = false; deleteConfirmText = ''">
+                {{ locale === 'fr' ? 'Annuler' : 'Cancel' }}
+              </button>
+            </div>
+          </div>
+        </section>
       </div>
     </div>
 
@@ -326,15 +390,15 @@
                   type="password"
                   v-model="forgotNewPassword"
                   placeholder="••••••••"
-                  minlength="6"
-                  maxlength="30"
+                  minlength="8"
+                  maxlength="72"
                   required
                 />
               </div>
               <small class="input-hint">
                 {{ locale === 'fr'
-                  ? '6 à 30 caractères, au moins 1 majuscule et 1 chiffre'
-                  : '6 to 30 characters, at least 1 uppercase letter and 1 number' }}
+                  ? '8 caractères minimum, au moins 1 majuscule et 1 chiffre'
+                  : 'At least 8 characters, 1 uppercase letter and 1 number' }}
               </small>
             </div>
 
@@ -361,13 +425,15 @@
 </template>
 
 <script setup>
+import { api } from '../lib/api';
+import { session, setSession, updateSessionUser, clearSession } from '../lib/session';
 import { ref, onMounted } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import { GoogleLogin } from 'vue3-google-login';
 import { useI18n } from 'vue-i18n';
 
 const { t, locale } = useI18n();
 
-const API_URL = 'https://geolearn-backend-bj65.onrender.com';
 
 const isLoggedIn = ref(false);
 const showLoginForm = ref(true);
@@ -401,22 +467,43 @@ const switchTab = (isLogin) => {
   errorMessage.value = '';
 };
 
+const route = useRoute();
+const router = useRouter();
+
+// Champs de l'espace connecté
+const originalEmail = ref('');
+const emailChangePending = ref(false);
+const emailChangeCode = ref('');
+const showDeleteConfirm = ref(false);
+const deleteConfirmText = ref('');
+
+const avatarFor = (name) =>
+  `https://ui-avatars.com/api/?name=${encodeURIComponent(name)}&background=E0F2FE&color=2563EB&size=128`;
+
+const formatJoinDate = (createdAt) => {
+  const parsed = createdAt ? new Date(createdAt) : new Date();
+  return (isNaN(parsed) ? new Date() : parsed).toLocaleDateString('fr-FR');
+};
+
+// Remplit le formulaire depuis le profil renvoyé par le serveur.
+const fillUser = (u) => {
+  const cleanName = u.username || 'Explorateur';
+  user.value = {
+    id: u.id,
+    name: cleanName,
+    username: cleanName,
+    email: u.email,
+    isAdmin: Boolean(u.isAdmin),
+    createdAt: u.createdAt,
+    joinDate: formatJoinDate(u.createdAt),
+    avatar: avatarFor(cleanName)
+  };
+  originalEmail.value = u.email;
+  isLoggedIn.value = true;
+};
+
 onMounted(() => {
-  const savedUser = localStorage.getItem('geolearn_user');
-  if (savedUser) {
-    try {
-      const parsed = JSON.parse(savedUser);
-      const displayName = parsed.name || parsed.username || '';
-      user.value = {
-        ...parsed,
-        name: displayName,
-        username: displayName
-      };
-      isLoggedIn.value = true;
-    } catch (e) {
-      localStorage.removeItem('geolearn_user');
-    }
-  }
+  if (session.user) fillUser(session.user);
 });
 
 const checkCredentials = (username, password = null) => {
@@ -434,8 +521,8 @@ const checkCredentials = (username, password = null) => {
   }
 
   if (password !== null) {
-    if (password.length < 6 || password.length > 30) {
-      return "Le mot de passe doit contenir entre 6 et 30 caractères.";
+    if (password.length < 8 || password.length > 72) {
+      return "Le mot de passe doit contenir entre 8 et 72 caractères.";
     }
     if (!/[A-Z]/.test(password) || !/\d/.test(password)) {
       return "Le mot de passe doit contenir au moins une majuscule et un chiffre.";
@@ -444,36 +531,14 @@ const checkCredentials = (username, password = null) => {
   return null;
 };
 
-const apiCall = async (endpoint, payload, method = 'POST') => {
-  const res = await fetch(`${API_URL}${endpoint}`, {
-    method,
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload)
-  });
-
-  const text = await res.text();
-  let data = {};
-
-  if (text) {
-    try {
-      data = JSON.parse(text);
-    } catch (e) {
-      throw new Error(t('common.error'));
-    }
-  }
-
-  if (!res.ok) {
-    throw new Error(data.error || t('common.error'));
-  }
-  return data;
-};
+const apiCall = (endpoint, payload, method = 'POST') => api(endpoint, { method, body: payload });
 
 const handleGoogleLogin = async (response) => {
   errorMessage.value = '';
   isLoading.value = true;
   try {
     const data = await apiCall('/api/google-login', { credential: response.credential });
-    connectUser(data.user);
+    connectUser(data.token, data.user);
     showToast(t('profil.welcome_back'), 'success');
   } catch (error) {
     errorMessage.value = error.message;
@@ -501,6 +566,11 @@ const register = async () => {
     registerForm.value.password = '';
   } catch (error) {
     errorMessage.value = error.message;
+    // Compte créé mais e-mail non parti : on laisse redemander un code.
+    if (error.status === 502 && error.data?.email) {
+      registeredEmail.value = error.data.email;
+      showVerificationForm.value = true;
+    }
   } finally {
     isLoading.value = false;
   }
@@ -510,15 +580,14 @@ const verifyCode = async () => {
   errorMessage.value = '';
   isLoading.value = true;
   try {
-    await apiCall('/api/verify-code', {
+    const data = await apiCall('/api/verify-code', {
       email: registeredEmail.value,
       code: verificationCode.value.trim()
     });
-    showToast(t('common.success'), 'success');
     showVerificationForm.value = false;
-    showLoginForm.value = true;
-    loginForm.value.email = registeredEmail.value;
     verificationCode.value = '';
+    connectUser(data.token, data.user);
+    showToast(t('common.success'), 'success');
   } catch (error) {
     errorMessage.value = error.message;
   } finally {
@@ -541,10 +610,15 @@ const login = async () => {
   isLoading.value = true;
   try {
     const data = await apiCall('/api/login', loginForm.value);
-    connectUser(data.user);
+    connectUser(data.token, data.user);
     showToast(t('profil.welcome_back'), 'success');
   } catch (error) {
     errorMessage.value = error.message;
+    // Compte pas encore vérifié : on rouvre directement l'écran du code.
+    if (error.data?.needsVerification) {
+      registeredEmail.value = loginForm.value.email.trim();
+      showVerificationForm.value = true;
+    }
   } finally {
     isLoading.value = false;
   }
@@ -620,53 +694,91 @@ const updateProfile = async () => {
     return;
   }
 
-  try {
-    await apiCall(`/api/users/${user.value.id}`, {
-      name: user.value.name,
-      username: user.value.name,
-      email: user.value.email
-    }, 'PUT');
+  // Lu avant fillUser(), qui remet le champ à l'adresse actuelle.
+  const newEmail = (user.value.email || '').trim();
 
-    user.value.username = user.value.name;
-    user.value.avatar = `https://ui-avatars.com/api/?name=${encodeURIComponent(user.value.name)}&background=E0F2FE&color=2563EB&size=128`;
-    localStorage.setItem('geolearn_user', JSON.stringify(user.value));
-    window.dispatchEvent(new Event('auth-change'));
-    showToast(t('common.success'), 'success');
+  isLoading.value = true;
+  try {
+    const data = await apiCall('/api/me', { username: user.value.name }, 'PUT');
+    updateSessionUser(data.user);
+    fillUser(session.user);
+
+    // Une nouvelle adresse doit d'abord être confirmée par un code.
+    if (newEmail && newEmail.toLowerCase() !== originalEmail.value.toLowerCase()) {
+      await apiCall('/api/me/email', { newEmail });
+      user.value.email = newEmail;
+      emailChangePending.value = true;
+      showToast(
+        locale.value === 'fr' ? 'Code envoyé à ta nouvelle adresse.' : 'Code sent to your new address.',
+        'success'
+      );
+    } else {
+      showToast(t('common.success'), 'success');
+    }
   } catch (error) {
     showToast(error.message, 'error');
+  } finally {
+    isLoading.value = false;
   }
 };
 
-const connectUser = (userData) => {
-  let formattedDate = new Date().toLocaleDateString('fr-FR');
-  if (userData.createdAt) {
-    const parsedDate = new Date(userData.createdAt);
-    if (!isNaN(parsedDate)) {
-      formattedDate = parsedDate.toLocaleDateString('fr-FR');
-    }
+const confirmEmailChange = async () => {
+  isLoading.value = true;
+  try {
+    const data = await apiCall('/api/me/email/confirm', { code: emailChangeCode.value.trim() });
+    updateSessionUser(data.user);
+    fillUser(session.user);
+    emailChangePending.value = false;
+    emailChangeCode.value = '';
+    showToast(locale.value === 'fr' ? 'Adresse e-mail mise à jour.' : 'Email address updated.', 'success');
+  } catch (error) {
+    showToast(error.message, 'error');
+  } finally {
+    isLoading.value = false;
   }
+};
 
-  const cleanName = userData.username || userData.name || 'Explorateur';
+const cancelEmailChange = () => {
+  emailChangePending.value = false;
+  emailChangeCode.value = '';
+  user.value.email = originalEmail.value;
+};
 
-  user.value = {
-    id: userData.id,
-    name: cleanName,
-    username: cleanName,
-    email: userData.email,
-    joinDate: formattedDate,
-    avatar: `https://ui-avatars.com/api/?name=${encodeURIComponent(cleanName)}&background=E0F2FE&color=2563EB&size=128`
-  };
-  isLoggedIn.value = true;
-  localStorage.setItem('geolearn_user', JSON.stringify(user.value));
-  window.dispatchEvent(new Event('auth-change'));
+const deleteAccount = async () => {
+  isLoading.value = true;
+  try {
+    await apiCall('/api/me', undefined, 'DELETE');
+    showDeleteConfirm.value = false;
+    deleteConfirmText.value = '';
+    logout();
+    showToast(
+      locale.value === 'fr' ? 'Ton compte a été supprimé.' : 'Your account has been deleted.',
+      'success'
+    );
+  } catch (error) {
+    showToast(error.message, 'error');
+  } finally {
+    isLoading.value = false;
+  }
+};
+
+const connectUser = (token, userData) => {
+  setSession(token, userData);
+  fillUser(userData);
+  // Retour à la page demandée avant la connexion (ex. /quiz).
+  const redirect = route.query.redirect;
+  if (typeof redirect === 'string' && redirect.startsWith('/') && !redirect.startsWith('//')) {
+    router.push(redirect);
+  }
 };
 
 const logout = () => {
   isLoggedIn.value = false;
   loginForm.value = { email: '', password: '' };
   user.value = { id: null, name: '', username: '', email: '', joinDate: '', avatar: '' };
-  localStorage.removeItem('geolearn_user');
-  window.dispatchEvent(new Event('auth-change'));
+  originalEmail.value = '';
+  emailChangePending.value = false;
+  clearSession();
 };
 </script>
 

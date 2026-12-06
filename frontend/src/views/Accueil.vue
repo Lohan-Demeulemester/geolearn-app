@@ -460,12 +460,13 @@
 </template>
 
 <script setup>
+import { api } from '../lib/api';
+import { session } from '../lib/session';
 import { ref, computed, onMounted, onUnmounted } from 'vue';
 import { useI18n } from 'vue-i18n';
 import ALL_COUNTRIES from '../data/countries.js';
 
 const { t, locale } = useI18n();
-const API_URL = 'https://geolearn-backend-bj65.onrender.com';
 
 const parallaxX = ref(0);
 const parallaxY = ref(0);
@@ -1367,23 +1368,15 @@ onMounted(async () => {
   loadWorldVectorBorders();
   renderGlobe();
 
-  const savedUser = localStorage.getItem('geolearn_user');
-  if (!savedUser) return;
+  if (!session.user) return;
+  currentUser.value = session.user;
   try {
-    const parsed = JSON.parse(savedUser);
-    currentUser.value = parsed;
-    const uid = parsed.id || (parsed.user && parsed.user.id);
-    if (uid) {
-      const res = await fetch(`${API_URL}/api/scores/${uid}`);
-      if (res.ok) {
-        const scores = await res.json();
-        if (Array.isArray(scores) && scores.length > 0) {
-          userScoresList.value = scores;
-          userStats.value.totalGames = scores.length;
-          userStats.value.lastMode = scores[0].mode;
-          userStats.value.lastScore = `${scores[0].score}/${scores[0].max_score}`;
-        }
-      }
+    const scores = await api('/api/me/scores');
+    if (Array.isArray(scores) && scores.length > 0) {
+      userScoresList.value = scores;
+      userStats.value.totalGames = scores.length;
+      userStats.value.lastMode = scores[0].mode;
+      userStats.value.lastScore = `${scores[0].score}/${scores[0].max_score}`;
     }
   } catch (e) {}
 });

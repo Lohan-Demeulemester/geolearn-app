@@ -3,3 +3,5 @@ node_modules/
 
 # Variables d'environnement et secrets
 .env
+# Sauvegardes de la base (contiennent des données personnelles)
+backups/

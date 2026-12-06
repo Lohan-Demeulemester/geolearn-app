@@ -12,14 +12,7 @@ import Admin from '../views/Admin.vue'
 import Collection from '../views/Collection.vue';
 import Leaderboard from '../views/Leaderboard.vue';
 import GeoGuessr from '../views/GeoGuessr.vue';
-
-
-const ADMIN_EMAILS = [
-  'lohan.dtr@gmail.com',
-  'lohan.dtr.muscu@gmail.com',
-  'lohan.demeulemester@efrei.net',
-  'juretraxel@gmail.com'
-]
+import { session } from '../lib/session';
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -114,32 +107,15 @@ const router = createRouter({
 // ==========================================
 // LE GARDIEN DE SÉCURITÉ (ROUTE GUARD)
 // ==========================================
-router.beforeEach((to, from, next) => {
+router.beforeEach((to) => {
   const requiresAuth = to.matched.some(record => record.meta.requiresAuth)
   const requiresAdmin = to.matched.some(record => record.meta.requiresAdmin)
-  const savedUser = localStorage.getItem('geolearn_user')
+  const loggedIn = Boolean(session.token && session.user)
 
-  let currentUser = null
-  if (savedUser) {
-    try {
-      currentUser = JSON.parse(savedUser)
-    } catch (e) {
-      currentUser = null
-    }
-  }
-
-  if (requiresAuth && !currentUser) {
-    next('/profil')
-  } else if (requiresAdmin) {
-    const email = (currentUser?.email || '').toLowerCase()
-    if (!ADMIN_EMAILS.includes(email)) {
-      next('/')
-    } else {
-      next()
-    }
-  } else {
-    next()
-  }
+  if (requiresAuth && !loggedIn) return { path: '/profil', query: { redirect: to.fullPath } }
+  // Simple confort d'affichage : l'API refuse de toute façon les non-admins.
+  if (requiresAdmin && !session.user?.isAdmin) return '/'
+  return true
 })
 
 export default router
