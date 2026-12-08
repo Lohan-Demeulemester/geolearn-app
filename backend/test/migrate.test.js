@@ -27,7 +27,15 @@ const SOURCE = {
 };
 
 const fakeOld = () => ({
-  async query(sql) {
+  sqlMode: 'REAL_AS_FLOAT,PIPES_AS_CONCAT,ANSI_QUOTES,IGNORE_SPACE,ONLY_FULL_GROUP_BY,ANSI,STRICT_ALL_TABLES',
+  async query(sql, params) {
+    if (sql === 'SELECT @@SESSION.sql_mode AS mode') return [[{ mode: this.sqlMode }]];
+    if (sql === 'SET SESSION sql_mode = ?') {
+      assert.ok(!/ANSI/.test(params[0]), 'ANSI_QUOTES retiré avant SHOW CREATE TABLE');
+      this.sqlMode = params[0];
+      return [{}];
+    }
+    if (/ANSI_QUOTES/.test(this.sqlMode)) throw new Error('ANSI_QUOTES encore actif');
     if (sql.startsWith('SHOW FULL TABLES')) return [['scores', 'feedbacks', 'users'].map((n) => ({ Tables_in_defaultdb: n, Table_type: 'BASE TABLE' }))];
     const create = sql.match(/^SHOW CREATE TABLE `(\w+)`/);
     if (create) return [[{ Table: create[1], 'Create Table': SOURCE[create[1]].ddl }]];

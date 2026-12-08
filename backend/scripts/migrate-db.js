@@ -72,7 +72,16 @@ const buildSqlDump = (tables) => {
   return out.join('\n');
 };
 
+// Aiven active ANSI_QUOTES : SHOW CREATE TABLE écrirait alors "users" au lieu de `users`,
+// syntaxe que TiDB (et MySQL sans ce mode) refuse. On le retire pour cette session de lecture.
+const disableAnsiQuotes = async (conn) => {
+  const [[{ mode }]] = await conn.query('SELECT @@SESSION.sql_mode AS mode');
+  const kept = String(mode || '').split(',').filter((m) => m && m !== 'ANSI' && m !== 'ANSI_QUOTES');
+  await conn.query('SET SESSION sql_mode = ?', [kept.join(',')]);
+};
+
 const readAllTables = async (conn) => {
+  await disableAnsiQuotes(conn);
   const [list] = await conn.query("SHOW FULL TABLES WHERE Table_type = 'BASE TABLE'");
   const names = orderTables(list.map((row) => Object.values(row)[0]));
   const tables = [];

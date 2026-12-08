@@ -18,7 +18,7 @@ router.post('/scores', requireAuth, limits.scores, async (req, res) => {
   const score = Number(req.body.score);
   const maxScore = Number(req.body.max_score);
 
-  if (!mode || mode.length > 80) return res.status(400).json({ error: 'Mode de jeu invalide.' });
+  if (!mode || mode.length > 50) return res.status(400).json({ error: 'Mode de jeu invalide.' });
   if (!isInt(score) || !isInt(maxScore) || maxScore < 1 || maxScore > MAX_POSSIBLE_SCORE || score < 0 || score > maxScore) {
     return res.status(400).json({ error: 'Score invalide.' });
   }
