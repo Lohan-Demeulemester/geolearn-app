@@ -9,7 +9,7 @@ require('dotenv').config();
 const fs = require('fs');
 const path = require('path');
 const mysql = require('mysql2/promise');
-const { sslOptions } = require('../lib/ssl');
+const { sslOptions, loadCa } = require('../lib/ssl');
 
 const BATCH_SIZE = 200;
 
@@ -21,7 +21,7 @@ const readDbEnv = (prefix, label) => {
     user: get('USER'),
     password: get('PASSWORD'),
     database: get('NAME'),
-    ca: get('CA_CERT') ? get('CA_CERT').replace(/\\n/g, '\n') : null,
+    ca: loadCa(get('CA_CERT')),
     sslVerify: String(get('SSL_VERIFY') ?? 'true').toLowerCase() !== 'false',
     label
   };

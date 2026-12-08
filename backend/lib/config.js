@@ -1,4 +1,6 @@
 // Configuration centralisée, lue depuis les variables d'environnement.
+const { loadCa } = require('./ssl');
+
 const list = (value, fallback) =>
   (value || fallback)
     .split(',')
@@ -28,7 +30,7 @@ const config = {
     database: process.env.DB_NAME,
     // Certificat CA de l'hébergeur MySQL (contenu PEM). Sans lui, la connexion
     // reste chiffrée mais le serveur n'est pas authentifié.
-    ca: process.env.DB_CA_CERT ? process.env.DB_CA_CERT.replace(/\\n/g, '\n') : null,
+    ca: loadCa(process.env.DB_CA_CERT),
     sslVerify: String(process.env.DB_SSL_VERIFY ?? 'true').toLowerCase() !== 'false',
     label: 'db'
   }

@@ -122,3 +122,13 @@ test('cleanDdl et sauvegarde SQL', () => {
   const dump = buildSqlDump([{ name: 'feedbacks', ddl: SOURCE.feedbacks.ddl, rows: [] }]);
   assert.match(dump, /DROP TABLE IF EXISTS `feedbacks`;/);
 });
+
+test('DB_CA_CERT : contenu PEM ou chemin de fichier', () => {
+  const { loadCa } = require('../lib/ssl');
+  assert.equal(loadCa(''), null);
+  assert.equal(loadCa('-----BEGIN CERTIFICATE-----\nabc\n-----END CERTIFICATE-----'), '-----BEGIN CERTIFICATE-----\nabc\n-----END CERTIFICATE-----');
+  const file = path.join(tmp(), 'ca.pem');
+  fs.writeFileSync(file, '-----BEGIN CERTIFICATE-----\nxyz\n-----END CERTIFICATE-----\n');
+  assert.match(loadCa(`"${file}"`), /xyz/);
+  assert.throws(() => loadCa('C:\nulle-part\ca.pem'), /introuvable/);
+});
